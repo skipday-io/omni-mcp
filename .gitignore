@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Secrets, tokens, SSH keys, and runtime state
+token
+secrets/
+key/
+.omni-mcp/
+.env
+.env.*
+!.env.example
+ecosystem.local.config.cjs
+*.pem
+*.key
+*.bak
+
+# Logs & OS artifacts
+*.log
+.DS_Store
+Thumbs.db
+dist/
+coverage/

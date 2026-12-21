@@ -1,0 +1,155 @@
+import http from 'node:http';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { HOST_ROLE, MCP_NAME, PLATFORM, probeCapabilities } from './core/env.ts';
+import { createOAuthGateway, sendJson } from './core/oauth.ts';
+import { registerFileTools } from './tools/common/files.ts';
+import { registerSessionTools } from './tools/common/sessions.ts';
+import { registerShellTools } from './tools/common/shell.ts';
+import { registerSystemTools } from './tools/common/system.ts';
+import { registerLinuxTools } from './tools/linux/index.ts';
+import { registerMacosTools } from './tools/macos/index.ts';
+import { registerTermuxTools } from './tools/termux/index.ts';
+
+const PORT = Number(process.env.PORT || 8081);
+const HOST = process.env.HOST || '127.0.0.1';
+const PUBLIC_URL = (process.env.PUBLIC_URL || `http://${HOST}:${PORT}`).replace(/[/]+$/, '');
+
+const oauth = createOAuthGateway(PUBLIC_URL, {
+  serviceName: MCP_NAME,
+  hostRole: HOST_ROLE,
+});
+const caps = probeCapabilities();
+
+function buildMcpServer(): McpServer {
+  const server = new McpServer({
+    name: MCP_NAME,
+    version: '1.0.0',
+  });
+  registerShellTools(server);
+  registerFileTools(server);
+  registerSessionTools(server);
+  registerSystemTools(server);
+  registerTermuxTools(server);
+  registerMacosTools(server);
+  registerLinuxTools(server);
+  return server;
+}
+
+function readJsonBody(req: http.IncomingMessage, limit = 4 * 1024 * 1024): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > limit) {
+        reject(new Error('Request body too large'));
+        req.destroy();
+      } else {
+        chunks.push(c);
+      }
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (!raw) return resolve(undefined);
+      try {
+        resolve(JSON.parse(raw));
+      } catch (e) {
+        reject(e);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+const httpServer = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url || '/', 'http://local');
+    const p = url.pathname;
+
+    if (p === '/health') {
+      return sendJson(res, 200, {
+        ok: true,
+        service: MCP_NAME,
+        host_role: HOST_ROLE,
+        platform: PLATFORM,
+        node: process.version,
+        runtime: 'direct-ts',
+      });
+    }
+
+    if (await oauth.handleOAuthRoute(req, res, url)) return;
+
+    if (p === '/mcp') {
+      if (!oauth.bearerOk(req)) {
+        return sendJson(res, 401, { error: 'unauthorized' }, oauth.unauthorizedHeader());
+      }
+
+      if (req.method === 'GET' || req.method === 'DELETE') {
+        // Stateless mode: no long-lived SSE stream or server-side session to tear down.
+        return sendJson(res, 405, {
+          jsonrpc: '2.0',
+          error: { code: -32000, message: 'Method not allowed in stateless mode.' },
+          id: null,
+        });
+      }
+
+      if (req.method !== 'POST') {
+        return sendJson(res, 405, { error: 'method_not_allowed' });
+      }
+
+      let body: unknown;
+      try {
+        body = await readJsonBody(req);
+      } catch {
+        return sendJson(res, 400, {
+          jsonrpc: '2.0',
+          error: { code: -32700, message: 'Parse error' },
+          id: null,
+        });
+      }
+
+      const mcpServer = buildMcpServer();
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+      });
+
+      res.on('close', () => {
+        void transport.close();
+        void mcpServer.close();
+      });
+
+      await mcpServer.connect(transport);
+      await transport.handleRequest(req, res, body);
+      return;
+    }
+
+    return sendJson(res, 404, { error: 'not_found' });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error('omni-mcp error:', msg);
+    if (!res.headersSent) sendJson(res, 500, { error: 'server_error' });
+    else res.end();
+  }
+});
+
+httpServer.requestTimeout = 0;
+httpServer.headersTimeout = 30_000;
+httpServer.keepAliveTimeout = 65_000;
+
+httpServer.listen(PORT, HOST, () => {
+  const activeBins = Object.entries(caps.bins)
+    .filter(([, ok]) => ok)
+    .map(([k]) => k);
+  console.log(
+    `${MCP_NAME} (${PLATFORM}/${HOST_ROLE}, node ${process.version}) listening on http://${HOST}:${PORT} public=${PUBLIC_URL} bins=${activeBins.length}`,
+  );
+});
+
+for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(sig, () => {
+    oauth.flush();
+    httpServer.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2000).unref();
+  });
+}
