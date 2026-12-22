@@ -47,6 +47,20 @@ const SHIM_FILE = path.join(SECRETS_DIR, 'shim.json');
 const TOKEN_FILE = path.join(ROOT_DIR, 'token');
 const KEY_DIR = path.join(ROOT_DIR, 'key');
 const DEFAULT_KEY_FILE = path.join(KEY_DIR, 'mcp_tunnel');
+const MANAGED_ENV_KEYS = [
+  'MCP_NAME',
+  'HOST_ROLE',
+  'HOST',
+  'PORT',
+  'PUBLIC_URL',
+  'MCP_TUNNEL',
+  'MCP_TUNNEL_MODE',
+  'MCP_VPS',
+  'MCP_VPS_PORT',
+  'MCP_REMOTE_BIND',
+  'MCP_LOCAL_TARGET',
+  'MCP_TUNNEL_KEY',
+];
 
 const randB64Url = (bytes: number): string => crypto.randomBytes(bytes).toString('base64url');
 
@@ -90,6 +104,57 @@ function probeLocalUsedPorts(): Set<number> {
 }
 
 function killLocalPort(port: number): boolean {
+  const findPidsCmd =
+    process.platform === 'darwin'
+      ? `lsof -tiTCP:${port} -sTCP:LISTEN 2>/dev/null || true`
+      : `ss -tlnp 2>/dev/null | awk '/:${port}[[:space:]]/ {print $0}' | sed -n 's/.*pid=\\([0-9][0-9]*\\).*/\\1/p' | sort -u`;
+  const pidRes = spawnSync('sh', ['-c', findPidsCmd], { encoding: 'utf8' });
+  const listenerPids = new Set(
+    (pidRes.stdout || '')
+      .split(/\s+/)
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0),
+  );
+
+  // Stop any PM2 app owning the listener (or its parent) first so PM2 won't immediately respawn it.
+  if (listenerPids.size > 0) {
+    const pm2Res = spawnSync('pm2', ['jlist'], { encoding: 'utf8' });
+    if (pm2Res.status === 0 && pm2Res.stdout) {
+      try {
+        const apps = JSON.parse(pm2Res.stdout) as Array<{
+          name?: string;
+          pid?: number;
+          pm2_env?: { status?: string };
+        }>;
+        const ppidByPid = new Map<number, number>();
+        const psRes = spawnSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' });
+        if (psRes.status === 0 && psRes.stdout) {
+          for (const line of psRes.stdout.split(/\r?\n/)) {
+            const m = line.trim().match(/^(\d+)\s+(\d+)$/);
+            if (m) ppidByPid.set(Number(m[1]), Number(m[2]));
+          }
+        }
+        for (const app of apps) {
+          if (!app.name || !app.pid || app.pm2_env?.status !== 'online') continue;
+          let matched = listenerPids.has(app.pid);
+          if (!matched) {
+            for (const lp of listenerPids) {
+              if (ppidByPid.get(lp) === app.pid) {
+                matched = true;
+                break;
+              }
+            }
+          }
+          if (matched) {
+            spawnSync('pm2', ['stop', app.name], { stdio: 'ignore' });
+          }
+        }
+      } catch {
+        /* ignore unparseable pm2 jlist */
+      }
+    }
+  }
+
   const cmd =
     process.platform === 'darwin'
       ? `pids=$(lsof -tiTCP:${port} -sTCP:LISTEN 2>/dev/null || true); [ -n "$pids" ] && kill -TERM $pids 2>/dev/null && sleep 1; pids=$(lsof -tiTCP:${port} -sTCP:LISTEN 2>/dev/null || true); [ -n "$pids" ] && kill -KILL $pids 2>/dev/null || true`
@@ -1153,7 +1218,9 @@ async function main(): Promise<void> {
       }),
     );
     if (startNow) {
-      const res = spawnSync('pnpm', ['pm2:up'], { cwd: ROOT_DIR, stdio: 'inherit' });
+      const cleanEnv: NodeJS.ProcessEnv = { ...process.env };
+      for (const key of MANAGED_ENV_KEYS) delete cleanEnv[key];
+      const res = spawnSync('pnpm', ['pm2:up'], { cwd: ROOT_DIR, env: cleanEnv, stdio: 'inherit' });
       if (res.status === 0) p.log.success('PM2 started and saved.');
       else p.log.warn('PM2 returned a non-zero exit code. Check `pm2 logs`.');
     }

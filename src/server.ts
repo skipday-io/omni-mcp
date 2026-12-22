@@ -2,6 +2,7 @@ import http from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { HOST_ROLE, MCP_NAME, PLATFORM, probeCapabilities } from './core/env.ts';
+import { killAllActiveChildren } from './core/exec.ts';
 import { createOAuthGateway, sendJson } from './core/oauth.ts';
 import { registerFileTools } from './tools/common/files.ts';
 import { registerSessionTools } from './tools/common/sessions.ts';
@@ -146,10 +147,38 @@ httpServer.listen(PORT, HOST, () => {
   );
 });
 
-for (const sig of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(sig, () => {
+httpServer.on('error', (err) => {
+  console.error(`${MCP_NAME} failed to listen on http://${HOST}:${PORT}:`, err.message);
+  killAllActiveChildren(true);
+  process.exit(1);
+});
+
+let shuttingDown = false;
+function shutdown(signal: string): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  killAllActiveChildren(false);
+  try {
     oauth.flush();
-    httpServer.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 2000).unref();
+  } catch {
+    /* ignore flush error during shutdown */
+  }
+  httpServer.close(() => {
+    killAllActiveChildren(true);
+    process.exit(0);
   });
+  httpServer.closeAllConnections?.();
+  setTimeout(() => {
+    console.error(`${MCP_NAME} force-exiting after ${signal}`);
+    killAllActiveChildren(true);
+    process.exit(0);
+  }, 1500).unref();
 }
+
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const) {
+  process.on(sig, () => shutdown(sig));
+}
+
+process.on('exit', () => {
+  killAllActiveChildren(true);
+});

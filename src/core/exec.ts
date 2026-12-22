@@ -31,24 +31,43 @@ export function checkRisk(cmd: string): string | null {
   return null;
 }
 
-// ---- Running child tracking for cancel ----
+// ---- Running child tracking for cancel & shutdown ----
+const activeChildren = new Set<ChildProcess>();
 let activeChild: ChildProcess | null = null;
 
-export function cancelActiveCommand(): boolean {
-  if (!activeChild || activeChild.killed) return false;
+function killChildTree(child: ChildProcess | null | undefined, signal: NodeJS.Signals): void {
+  if (!child || child.exitCode !== null || !child.pid) return;
   try {
-    activeChild.kill('SIGTERM');
-    setTimeout(() => {
-      try {
-        if (activeChild && !activeChild.killed) activeChild.kill('SIGKILL');
-      } catch {
-        /* ignore */
-      }
-    }, 1500).unref();
-    return true;
+    if (process.platform !== 'win32') {
+      process.kill(-child.pid, signal);
+      return;
+    }
   } catch {
-    return false;
+    /* process group may already be gone; fall back to direct kill */
   }
+  try {
+    child.kill(signal);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function killAllActiveChildren(immediate = false): void {
+  for (const child of Array.from(activeChildren)) {
+    killChildTree(child, immediate ? 'SIGKILL' : 'SIGTERM');
+    if (!immediate) {
+      setTimeout(() => killChildTree(child, 'SIGKILL'), 800).unref();
+    }
+  }
+  if (immediate) activeChildren.clear();
+}
+
+export function cancelActiveCommand(): boolean {
+  if (!activeChild || activeChild.exitCode !== null) return false;
+  const target = activeChild;
+  killChildTree(target, 'SIGTERM');
+  setTimeout(() => killChildTree(target, 'SIGKILL'), 1500).unref();
+  return true;
 }
 
 export interface ExecResult {
@@ -85,7 +104,9 @@ export function execCmd(
       cwd,
       env: { ...process.env, ...(opts.env || {}) },
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
     });
+    activeChildren.add(child);
     if (opts.trackCancel) activeChild = child;
 
     const outChunks: Buffer[] = [];
@@ -94,18 +115,8 @@ export function execCmd(
 
     const timer = setTimeout(() => {
       timedOut = true;
-      try {
-        child.kill('SIGTERM');
-      } catch {
-        /* ignore */
-      }
-      setTimeout(() => {
-        try {
-          child.kill('SIGKILL');
-        } catch {
-          /* ignore */
-        }
-      }, 2000).unref();
+      killChildTree(child, 'SIGTERM');
+      setTimeout(() => killChildTree(child, 'SIGKILL'), 2000).unref();
     }, timeoutMs);
 
     child.stdout.on('data', (c: Buffer) => outChunks.push(c));
@@ -113,6 +124,7 @@ export function execCmd(
 
     child.on('close', (code) => {
       clearTimeout(timer);
+      activeChildren.delete(child);
       if (opts.trackCancel && activeChild === child) activeChild = null;
 
       let stdout = Buffer.concat(outChunks).toString('utf8');
@@ -144,6 +156,7 @@ export function execCmd(
 
     child.on('error', (err) => {
       clearTimeout(timer);
+      activeChildren.delete(child);
       if (opts.trackCancel && activeChild === child) activeChild = null;
       resolve({
         ok: false,

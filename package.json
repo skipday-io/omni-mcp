@@ -17,6 +17,8 @@
     "pm2:macos": "pm2 startOrReload ecosystem.macos.config.cjs --update-env && pm2 save",
     "pm2:vps": "pm2 startOrReload ecosystem.vps.config.cjs --update-env && pm2 save",
     "pm2:up": "pm2 startOrReload ecosystem.config.cjs --update-env && pm2 save",
+    "pm2:stop": "bash scripts/stop.sh",
+    "pm2:down": "bash scripts/stop.sh --delete",
     "pm2:status": "pm2 status"
   },
   "dependencies": {
