@@ -6,20 +6,14 @@ set -euo pipefail
 B="$(cd "$(dirname "$0")/.." && pwd)"
 command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
 
-# Load .env if present so MCP_NAME, MCP_TUNNEL, MCP_VPS, and MCP_TUNNEL_KEY are respected
-if [ -f "$B/.env" ]; then
-  set -a
-  # shellcheck disable=SC1091
-  . "$B/.env"
-  set +a
-fi
-
 if ! command -v pm2 >/dev/null 2>&1; then
   echo "watchdog: pm2 not found" >&2
   exit 1
 fi
 
-APP_NAME="${MCP_NAME:-omni-mcp}"
+eval "$(node "$B/scripts/read-config.cjs" --sh)"
+
+APP_NAME="${OMNI_NAME:-omni-mcp}"
 TUNNEL_NAME="${APP_NAME}-tunnel"
 
 count_online() {
@@ -36,7 +30,7 @@ count_online() {
 }
 
 EXPECTED=1
-if [ "${MCP_TUNNEL:-1}" != "0" ] && [ -n "${MCP_VPS:-}" ] && [ -f "${MCP_TUNNEL_KEY:-$B/key/mcp_tunnel}" ]; then
+if [ "${OMNI_TUNNEL_ENABLED:-0}" = "1" ]; then
   EXPECTED=2
 fi
 

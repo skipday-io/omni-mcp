@@ -42,16 +42,18 @@ Prerequisites on every node: **Node.js >= 22.18**, **pnpm**, and **PM2** (`npm i
 git clone <your-repo-url> ~/projects/omni-mcp
 cd ~/projects/omni-mcp
 pnpm install
-pnpm setup
+pnpm configure
 ```
 
 The interactive wizard (`scripts/setup.ts`) walks you through:
-1. Selecting the node role (`vps`, `termux`, `macos`, or `ubuntu`), service name (`MCP_NAME`), and public HTTPS domain/subdomain (`PUBLIC_URL`).
+1. Selecting the node role (`vps`, `termux`, `macos`, or `ubuntu`), service name (`name`), and public HTTPS domain/subdomain (`publicUrl`).
 2. Choosing transport mode for spoke nodes (**SSH reverse tunnel** to your Core VPS vs. **direct HTTP/HTTPS**).
 3. Probing the Core VPS and local machine to list running MCP nodes, detect occupied ports, and suggest a **single free port** used on both sides.
-4. Choosing whether to generate/save a dedicated passwordless `ed25519` SSH key (`key/mcp_tunnel`) and append its public key + comment to the Core VPS `authorized_keys`.
-5. Setting or generating the **MCP OAuth password** (16+ chars) and **Static Bearer Token** (`./token`).
+4. Choosing whether to generate/save a dedicated passwordless `ed25519` SSH key (`secrets/mcp_tunnel`) and install/update its public key + comment in the Core VPS `authorized_keys`.
+5. Setting or generating the **MCP OAuth password** (16+ chars) and **Static Bearer Token** (`secrets/auth.json`).
 6. Printing border-free, copy-ready tunnel explanation, `authorized_keys`, Nginx/Caddy configs, and cleanup/uninstall commands.
+
+Re-run `pnpm configure` anytime to edit individual values (port, domain, name, role, tunnel, or credentials) — it will offer to cleanly restart everything with PM2.
 
 Start the node when ready:
 
@@ -235,25 +237,26 @@ sudo loginctl enable-linger "$USER"
 
 ## 6. Authentication & Security: OAuth 2.1 vs. Static Bearer Token
 
-Omni-MCP protects `/mcp` with **two independent authentication methods** — both are created by `pnpm setup`:
+Omni-MCP protects `/mcp` with **two independent authentication methods** — both are created by `pnpm configure`:
 
 | Method | Stored In | Used By | How It Works |
 | :--- | :--- | :--- | :--- |
-| **OAuth 2.1 + Password** | `secrets/shim.json` & `secrets/state.json` | Interactive MCP clients (Gemini, Claude, Cursor, etc.) | Client discovers `/.well-known/oauth-protected-resource`, opens `/authorize` in your browser, you enter your MCP password, and Omni-MCP issues short-lived PKCE S256 access tokens (1 h) + refresh tokens (30 d). |
-| **Static Bearer Token** | `./token` (mode `0600`) | Scripts, `curl`, CI/automation, or MCP clients without OAuth support | Passed directly in the HTTP header `Authorization: Bearer <token>` on every request to `/mcp` with no browser login step. |
+| **OAuth 2.1 + Password** | `secrets/auth.json` & `secrets/state.json` | Interactive MCP clients (Gemini, Claude, Cursor, etc.) | Client discovers `/.well-known/oauth-protected-resource`, opens `/authorize` in your browser, you enter your MCP password, and Omni-MCP issues short-lived PKCE S256 access tokens (1 h) + refresh tokens (30 d). |
+| **Static Bearer Token** | `secrets/auth.json` (`bearerToken`, mode `0600`) | Scripts, `curl`, CI/automation, or MCP clients without OAuth support | Passed directly in the HTTP header `Authorization: Bearer <token>` on every request to `/mcp` with no browser login step. |
 
 ### Security Built In
 - **Rate Limiting**: 5 failed password attempts on `/authorize` within 10 minutes lock login for 10 minutes (`HTTP 429`).
 - **Strict Headers**: `/authorize` serves a mobile-friendly page with `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a per-request CSP nonce.
 - **Example Static Bearer Token check**:
   ```bash
+  TOKEN=$(node -e "console.log(require('./secrets/auth.json').bearerToken)")
   curl -s -X POST https://macos-mcp.yourdomain.com/mcp \
-    -H "Authorization: Bearer $(cat ./token)" \
+    -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -H "Accept: application/json, text/event-stream" \
     -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
   ```
-- **Rotating Credentials**: Re-run `pnpm setup`, choose **Yes** when asked to replace `secrets/shim.json` and `token`, and reload with `pnpm pm2:up`.
+- **Rotating Credentials**: Re-run `pnpm configure`, choose **Edit settings → Rotate password & bearer token**, and accept the restart prompt.
 
 ---
 
@@ -261,7 +264,7 @@ Omni-MCP protects `/mcp` with **two independent authentication methods** — bot
 
 ```bash
 # 1. Check PM2 processes on the node
-pnpm pm2:status
+pm2 status
 
 # 2. Verify local MCP server health (replace 18084 with your node's port)
 curl -s http://127.0.0.1:18084/health
@@ -276,7 +279,7 @@ curl -s https://macos-mcp.yourdomain.com/health
 ### Common Issues
 - **`Error: remote port forwarding failed for listen port 18084`**: Either another service is already bound to that port on the VPS (`ss -tulnp | grep 18084`), or the VPS `authorized_keys` line doesn't include `permitlisten="127.0.0.1:18084"`, or a stale SSH session hasn't timed out yet (ensure `ClientAliveInterval 15` and `ClientAliveCountMax 3` in `/etc/ssh/sshd_config`).
 - **`502 Bad Gateway` from Nginx/Caddy**: The reverse tunnel is down or bound to a different port than `proxy_pass`. Check `pm2 logs` on the spoke node and `ss -tulnp` on the VPS.
-- **OAuth redirect fails**: Ensure `PUBLIC_URL` in `.env` exactly matches the public HTTPS URL (without trailing slash) configured in your reverse proxy.
+- **OAuth redirect fails**: Ensure `publicUrl` in `secrets/config.json` exactly matches the public HTTPS URL (without trailing slash) configured in your reverse proxy.
 
 ---
 
@@ -286,8 +289,8 @@ To completely remove an Omni-MCP node:
 
 1. **On the spoke/local device**:
    ```bash
-   pm2 delete <mcp-name> <mcp-name>-tunnel && pm2 save
-   rm -rf .env secrets token key/mcp_tunnel key/mcp_tunnel.pub
+   pnpm down
+   rm -rf secrets .omni-mcp
    # Optional: remove the entire repository folder
    ```
 2. **On the Core VPS**:

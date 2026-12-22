@@ -1,7 +1,8 @@
 import http from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { HOST_ROLE, MCP_NAME, PLATFORM, probeCapabilities } from './core/env.ts';
+import { readConfig } from './core/config.ts';
+import { PLATFORM, probeCapabilities } from './core/env.ts';
 import { killAllActiveChildren } from './core/exec.ts';
 import { createOAuthGateway, sendJson } from './core/oauth.ts';
 import { registerFileTools } from './tools/common/files.ts';
@@ -11,10 +12,20 @@ import { registerSystemTools } from './tools/common/system.ts';
 import { registerLinuxTools } from './tools/linux/index.ts';
 import { registerMacosTools } from './tools/macos/index.ts';
 import { registerTermuxTools } from './tools/termux/index.ts';
+import { registerVpsTools } from './tools/vps/index.ts';
 
-const PORT = Number(process.env.PORT || 8081);
-const HOST = process.env.HOST || '127.0.0.1';
-const PUBLIC_URL = (process.env.PUBLIC_URL || `http://${HOST}:${PORT}`).replace(/[/]+$/, '');
+function readCliFlag(flag: string): string | undefined {
+  const args = process.argv.slice(2);
+  const idx = args.indexOf(flag);
+  return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : undefined;
+}
+
+const cfg = readConfig();
+const MCP_NAME = cfg.name;
+const HOST_ROLE = cfg.role;
+const PORT = Number(readCliFlag('--port') ?? cfg.port);
+const HOST = readCliFlag('--host') ?? cfg.host;
+const PUBLIC_URL = cfg.publicUrl.replace(/[/]+$/, '');
 
 const oauth = createOAuthGateway(PUBLIC_URL, {
   serviceName: MCP_NAME,
@@ -34,6 +45,7 @@ function buildMcpServer(): McpServer {
   registerTermuxTools(server);
   registerMacosTools(server);
   registerLinuxTools(server);
+  registerVpsTools(server);
   return server;
 }
 

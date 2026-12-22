@@ -1,40 +1,24 @@
 #!/usr/bin/env bash
 # Persistent SSH reverse tunnel managed by PM2.
-# PM2 handles unlimited exponential-backoff restarts; ssh exits cleanly on dead sockets.
+# Keeps `exec ssh` so the shell is replaced directly (1 PID, minimal RAM, clean signals).
 set -euo pipefail
 
 B="$(cd "$(dirname "$0")/.." && pwd)"
+eval "$(node "$B/scripts/read-config.cjs" --sh)"
 
-# Load .env defaults without overriding environment variables passed by PM2.
-if [ -f "$B/.env" ]; then
-  while IFS='=' read -r k v; do
-    k="$(printf '%s' "${k:-}" | tr -d '[:space:]')"
-    [ -z "$k" ] && continue
-    case "$k" in \#*) continue ;; esac
-    v="${v%$'\r'}"
-    v="${v#\"}"
-    v="${v%\"}"
-    v="${v#\'}"
-    v="${v%\'}"
-    if [ -z "${!k+x}" ]; then
-      export "$k=$v"
-    fi
-  done < "$B/.env"
-fi
-
-VPS="${MCP_VPS:-}"
-VPS_PORT="${MCP_VPS_PORT:-22}"
-REMOTE_BIND="${MCP_REMOTE_BIND:-127.0.0.1:18081}"
-LOCAL_TARGET="${MCP_LOCAL_TARGET:-127.0.0.1:${PORT:-18081}}"
-KEY_FILE="${MCP_TUNNEL_KEY:-$B/key/mcp_tunnel}"
+VPS="${OMNI_TUNNEL_VPS:-}"
+VPS_PORT="${OMNI_TUNNEL_VPS_PORT:-22}"
+REMOTE_BIND="${OMNI_TUNNEL_REMOTE_BIND:-127.0.0.1:${OMNI_PORT}}"
+LOCAL_TARGET="${OMNI_TUNNEL_LOCAL_TARGET:-127.0.0.1:${OMNI_PORT}}"
+KEY_FILE="${OMNI_TUNNEL_KEY:-$B/secrets/mcp_tunnel}"
 
 if [ -z "$VPS" ]; then
-  echo "omni-mcp-tunnel: MCP_VPS is not set (run 'pnpm setup' or set MCP_VPS=user@your-vps-ip in .env)" >&2
+  echo "omni-mcp-tunnel: tunnel.vps is not set (run 'pnpm configure' to configure)" >&2
   exit 1
 fi
 
 if [ ! -f "$KEY_FILE" ]; then
-  echo "omni-mcp-tunnel: missing key $KEY_FILE (run 'pnpm setup' to configure)" >&2
+  echo "omni-mcp-tunnel: missing key $KEY_FILE (run 'pnpm configure' to configure)" >&2
   exit 1
 fi
 

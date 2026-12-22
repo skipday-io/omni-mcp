@@ -2,14 +2,12 @@
 node_modules/
 
 # Secrets, tokens, SSH keys, and runtime state
-token
 secrets/
-key/
 .omni-mcp/
+token
+key/
 .env
 .env.*
-!.env.example
-ecosystem.local.config.cjs
 *.pem
 *.key
 *.bak

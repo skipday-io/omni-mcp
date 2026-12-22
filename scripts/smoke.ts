@@ -1,13 +1,13 @@
 import { spawn } from 'node:child_process';
-import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readAuth } from '../src/core/config.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.SMOKE_PORT || 8091);
-const TOKEN = fs.readFileSync(path.join(ROOT, 'token'), 'utf8').trim();
+const TOKEN = readAuth().bearerToken;
 
 function req(
   method: string,
@@ -47,9 +47,10 @@ function parseSseOrJson(raw: string): Record<string, unknown> {
   return JSON.parse(raw) as Record<string, unknown>;
 }
 
-const child = spawn('node', [path.join(ROOT, 'src', 'server.ts')], {
+const tsArgs = process.features && (process.features as { typescript?: boolean }).typescript ? [] : ['--import', 'tsx'];
+const child = spawn('node', [...tsArgs, path.join(ROOT, 'src', 'server.ts'), '--port', String(PORT)], {
   cwd: ROOT,
-  env: { ...process.env, PORT: String(PORT), UV_USE_IO_URING: '0' },
+  env: { ...process.env, UV_USE_IO_URING: '0' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 

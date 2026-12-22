@@ -69,7 +69,7 @@ Core VPS — Loopback 127.0.0.1:18082  ◄══ Reverse SSH Tunnel (ssh -R) ═
 ```
 
 - **Local port = Remote VPS port = Reverse proxy upstream port** (e.g., `18082` everywhere).
-- During `pnpm setup`, the wizard inspects both the local device and the Core VPS over SSH, lists active MCP endpoints and occupied ports, and automatically proposes a port that is free on **both** machines.
+- During `pnpm configure`, the wizard inspects both the local device and the Core VPS over SSH, lists active MCP endpoints and occupied ports, and automatically proposes a port that is free on **both** machines.
 - If a node runs directly on the Core VPS itself (`vps` role), no SSH tunnel is needed—Nginx/Caddy proxies straight to the local VPS process.
 
 ---
@@ -132,7 +132,7 @@ pnpm install
 ### 3. Run the Interactive Setup Wizard
 
 ```bash
-pnpm setup
+pnpm configure
 ```
 
 The wizard guides you through every step:
@@ -140,24 +140,30 @@ The wizard guides you through every step:
 2. **Core VPS Connection** *(Client Nodes only)*: Enter your VPS SSH target (`user@vps-ip`) and SSH port. The wizard inspects the VPS to show existing MCP nodes and occupied ports.
 3. **Unified Port Selection**: Accept the verified-free suggested port (unused on both local device and VPS) or enter your own.
 4. **Public HTTPS Domain**: Enter the public URL (e.g., `https://mac-mcp.example.com`) that your reverse proxy will serve.
-5. **Dedicated Tunnel SSH Key** *(Client Nodes only)*: Generates a dedicated Ed25519 key pair at `key/mcp_tunnel` (private key stays local with `chmod 600`) and optionally installs the locked-down public key on the Core VPS.
-6. **Credentials**: Creates:
-   - `secrets/shim.json` (`0600`) with a `scrypt`-hashed OAuth login password and client secret
-   - `token` (`0600`) with a static Bearer token
-7. **Configuration**: Writes `.env` and prints a ready-to-paste **Nginx** and **Caddy** reverse proxy block for your VPS.
+5. **Dedicated Tunnel SSH Key** *(Client Nodes only)*: Generates a dedicated Ed25519 key pair at `secrets/mcp_tunnel` (private key stays local with `chmod 600`) and optionally installs/updates the locked-down public key on the Core VPS.
+6. **Credentials**: Creates `secrets/auth.json` (`0600`) containing the `scrypt`-hashed OAuth login password, client secret, and static Bearer token.
+7. **Configuration**: Writes `secrets/config.json` (`0600`) and prints a ready-to-paste **Nginx** and **Caddy** reverse proxy block for your VPS.
 
-> Save the generated **MCP OAuth Password** and **Static Bearer Token** in your password manager immediately—the password is stored only as a salted `scrypt` hash in `secrets/shim.json` and cannot be recovered later.
+Re-run `pnpm configure` anytime to interactively edit individual settings (port, public URL, name/role, tunnel, or credentials) — it offers to cleanly restart everything with PM2 at the end.
+
+> Save the generated **MCP OAuth Password** and **Static Bearer Token** in your password manager immediately—the password is stored only as a salted `scrypt` hash in `secrets/auth.json` and cannot be recovered later.
 
 ### 4. Start with PM2
 
 ```bash
 pnpm pm2:up
-pnpm pm2:status
+pm2 status
+```
+
+To cleanly stop everything (server, SSH tunnel, child processes, and free the port):
+```bash
+pnpm stop   # stop (keep in PM2)
+pnpm down   # stop + remove from PM2
 ```
 
 This starts:
-- `<MCP_NAME>` (e.g. `omni-mcp-macos`) — the Node.js MCP server listening on `127.0.0.1:<PORT>`
-- `<MCP_NAME>-tunnel` *(Client Nodes only)* — the persistent reverse SSH tunnel to the Core VPS
+- `<name>` (e.g. `omni-mcp-macos`) — the Node.js MCP server listening on `127.0.0.1:<port>`
+- `<name>-tunnel` *(Client Nodes only)* — the persistent reverse SSH tunnel to the Core VPS
 
 To automatically restart on reboot:
 - **Linux / macOS**: Run `pm2 startup`, execute the command it prints, then run `pm2 save`.
@@ -250,7 +256,7 @@ Expected response:
 When you add a Client Node (macOS, Ubuntu desktop, or Termux), Omni-MCP makes **only minimal, explicitly scoped changes** on the Core VPS:
 
 ### 1. `~/.ssh/authorized_keys` (on the VPS SSH user)
-The wizard appends a single, commented, heavily restricted public key line for that device's dedicated `key/mcp_tunnel` key:
+The wizard appends a single, commented, heavily restricted public key line for that device's dedicated `secrets/mcp_tunnel` key:
 
 ```text
 # omni-mcp:omni-mcp-macos (port 18082, macos)
@@ -290,16 +296,17 @@ Used automatically by browser-based MCP clients (Gemini, Claude, ChatGPT, MCP In
 - Supports Dynamic Client Registration (`/register`), rate-limited to **20 registrations per 10 minutes** per IP.
 - Enforces **PKCE (`S256`)** on authorization codes.
 - Protects the `/authorize` login form with a per-request **HMAC-SHA256 CSRF token** (15-minute TTL, bound to `client_id` and `code_challenge`).
-- Verifies your password against a salted **`scrypt`** hash (`secrets/shim.json`, mode `0600`) using constant-time comparison (`crypto.timingSafeEqual`).
+- Verifies your password against a salted **`scrypt`** hash (`secrets/auth.json`, mode `0600`) using constant-time comparison (`crypto.timingSafeEqual`).
 - Enforces brute-force lockout (**5 failed attempts → 10-minute IP lockout**).
 - Stores issued access/refresh tokens only as **SHA-256 hashes** in `secrets/state.json` (`0600`).
 
 ### 2. Static Bearer Token (For Scripts & CLI Clients)
-Stored in `token` (mode `0600`) and checked via constant-time comparison:
+Stored in `secrets/auth.json` (`bearerToken`, mode `0600`) and checked via constant-time comparison:
 
 ```bash
+TOKEN=$(node -e "console.log(require('./secrets/auth.json').bearerToken)")
 curl -X POST https://mac-mcp.example.com/mcp \
-  -H "Authorization: Bearer $(cat token)" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
@@ -313,7 +320,7 @@ curl -X POST https://mac-mcp.example.com/mcp \
 Omni-MCP is a **single-owner personal remote-control server**. Anyone who obtains your MCP OAuth password or static Bearer token can execute shell commands and read/write files with the privileges of the OS user running Omni-MCP.
 - Always run behind **HTTPS** (never plain HTTP over the internet).
 - Run on a **non-root** user account whenever possible.
-- Use a strong, unique password (`16+` characters) and never commit `.env`, `token`, `secrets/`, or `key/` to version control.
+- Use a strong, unique password (`16+` characters) and never commit `secrets/` to version control.
 
 ---
 
@@ -322,35 +329,33 @@ Omni-MCP is a **single-owner personal remote-control server**. Anyone who obtain
 | Layer | Highlights |
 | :--- | :--- |
 | **Common (all nodes)** | `run`, `run_digest`, `out_read`, `batch`, `cancel`, `read`, `write`, `delete`, `ls`, `mkdir`, `search`, `diff`, `undo`, `changes_list`, `session_start/run/poll/list/kill` (tmux), `system_info`, `context_pack`, `health`, `doctor`, `process_list`, `process_kill`, `ports_list`, `public_ip`, `speedtest`, `download`, `smart_install`, `cron_list/add/remove`, `recipe_save/list/run` |
-| **VPS & Ubuntu/Linux** | `service_status`, `service_control`, `journal_logs`, `disk_usage`, `firewall_status`, `pm2_list/logs/restart`, plus desktop extras (`gpu_info`, `image_process`) |
+| **VPS & Ubuntu/Linux** | `service_status`, `service_control`, `journal_logs`, `disk_usage`, `firewall_status`, `pm2_list/logs/restart`, plus VPS hub tools (`nodes_list`, `node_disconnect`, `node_revoke`) and desktop extras (`gpu_info`, `image_process`) |
 | **macOS** | `macos_info`, `battery`, `wifi_info`, `bluetooth_info`, `volume_get/set`, `clipboard_get/set`, `notify`, `dialog`, `tts_speak`, `screenshot`, `open_app`, `open_url`, `app_quit`, `apps_list`, `apps_running`, `applescript_run`, `shortcuts_list/run`, `spotlight_search`, `brew_list`, `brew_services`, `launchctl_list`, `disk_list`, `disk_usage`, `firewall_status`, `caffeinate`, `sleep_display`, `defaults_read`, `image_info`, `text_extract` |
 | **Termux (Android)** | `battery`, `wifi_info`, `location`, `notify`, `toast`, `ask`, `approve` (fingerprint), `clipboard_get/set`, `tts_speak`, `sms_inbox`, `sms_send`, `camera_photo`, `screenshot`, `open_url`, `share`, `backup`, `restore` |
 
 ---
 
-## Environment Variables
+## Configuration (`secrets/`)
 
-See [`.env.example`](.env.example) for the complete reference. Key variables:
+Everything instance-specific lives under a single gitignored `secrets/` directory (mode `0700`):
 
-| Variable | Description |
+| File | Purpose |
 | :--- | :--- |
-| `MCP_NAME` | PM2 process name & service identifier (e.g., `omni-mcp-macos`) |
-| `MCP_ROLE` | Node role: `vps`, `macos`, `ubuntu`, or `termux` |
-| `PORT` | Local listen port (default `8080`, unified with `MCP_REMOTE_PORT`) |
-| `PUBLIC_URL` | Public HTTPS URL served by Nginx/Caddy (used for OAuth issuer/metadata) |
-| `MCP_TUNNEL` | `1` to run the reverse SSH tunnel, `0` for direct VPS/local nodes |
-| `MCP_VPS` | Core VPS SSH target (`user@host`) for the tunnel |
-| `MCP_REMOTE_PORT` | Port bound on Core VPS `127.0.0.1` (matches `PORT` in unified setup) |
-| `MCP_TUNNEL_KEY` | Path to the dedicated tunnel private key (default `./key/mcp_tunnel`) |
+| `secrets/config.json` | Single source of truth: `name`, `role`, `host`, `port`, `publicUrl`, and `tunnel` settings (see [`config.example.json`](config.example.json)) |
+| `secrets/auth.json` | Static credentials: `clientId`, `clientSecret`, `passwordHash` (`scrypt`), and `bearerToken` |
+| `secrets/state.json` | Live OAuth clients and hashed access/refresh tokens |
+| `secrets/mcp_tunnel` / `.pub` | Dedicated SSH reverse-tunnel key pair (when SSH tunnel mode is enabled) |
+
+Both the server and tunnel read `secrets/config.json` directly on startup — PM2 never caches stale port/domain values. Existing nodes using legacy `.env` / `token` / `secrets/shim.json` / `key/` can migrate with `pnpm configure -- --migrate`.
 
 ---
 
 ## Troubleshooting
 
 - **`Error: remote port forwarding failed for listen port <PORT>`**:
-  Another process or stale SSH session on the Core VPS is already holding that port. Run `ss -tulpn | grep <PORT>` on the VPS to see what owns it, or re-run `pnpm setup` to pick a free port (or stop the stale listener).
+  Another process or stale SSH session on the Core VPS is already holding that port. Run `ss -tulpn | grep <PORT>` on the VPS to see what owns it, or re-run `pnpm configure` to pick a free port (or stop the stale listener).
 - **OAuth login works locally but fails through reverse proxy**:
-  Confirm `PUBLIC_URL` in `.env` matches the exact external `https://...` URL (no trailing slash) and that Nginx/Caddy forwards `Host` and `X-Forwarded-Proto`.
+  Confirm `publicUrl` in `secrets/config.json` matches the exact external `https://...` URL (no trailing slash) and that Nginx/Caddy forwards `Host` and `X-Forwarded-Proto`.
 - **Check live logs**:
   ```bash
   pm2 logs --lines 50
@@ -362,18 +367,17 @@ See [`.env.example`](.env.example) for the complete reference. Key variables:
 
 To completely remove a node:
 
-1. **Stop and delete PM2 processes on the device:**
+1. **Stop, delete PM2 processes, and free the port:**
    ```bash
-   pm2 delete <MCP_NAME> <MCP_NAME>-tunnel
-   pm2 save
+   pnpm down
    ```
 2. **Remove the tunnel key from the Core VPS:**
-   Edit `~/.ssh/authorized_keys` on the Core VPS and delete the line under `# omni-mcp:<MCP_NAME>`.
+   Edit `~/.ssh/authorized_keys` on the Core VPS and delete the line under `# Omni-MCP reverse tunnel: <name>`.
 3. **Remove the reverse proxy config on the Core VPS:**
    Delete `/etc/nginx/sites-enabled/<domain>` and `/etc/nginx/sites-available/<domain>` (then `sudo nginx -t && sudo systemctl reload nginx`), or remove the block from `/etc/caddy/Caddyfile` and reload Caddy.
-4. **Remove local secrets and directory (optional):**
+4. **Remove local secrets and runtime state (optional):**
    ```bash
-   rm -rf .env token secrets key .omni-mcp
+   rm -rf secrets .omni-mcp
    ```
 
 ---

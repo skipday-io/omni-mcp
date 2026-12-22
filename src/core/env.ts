@@ -1,43 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readConfigOptional, ROOT_DIR } from './config.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-export const ROOT_DIR = path.resolve(__dirname, '..', '..');
+export { ROOT_DIR };
 export const HOME_DIR = os.homedir();
 export const TMP_DIR = process.env.TMPDIR || os.tmpdir();
 export const DATA_DIR = path.join(ROOT_DIR, '.omni-mcp');
-
-// Load .env if present without overriding variables already supplied by PM2 / shell.
-(function loadDotEnv() {
-  const envFile = path.join(ROOT_DIR, '.env');
-  if (!fs.existsSync(envFile)) return;
-  try {
-    const raw = fs.readFileSync(envFile, 'utf8');
-    for (const line of raw.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const eq = trimmed.indexOf('=');
-      if (eq <= 0) continue;
-      const key = trimmed.slice(0, eq).trim();
-      let val = trimmed.slice(eq + 1).trim();
-      if (
-        (val.startsWith('"') && val.endsWith('"')) ||
-        (val.startsWith("'") && val.endsWith("'"))
-      ) {
-        val = val.slice(1, -1);
-      }
-      if (!(key in process.env)) {
-        process.env[key] = val;
-      }
-    }
-  } catch {
-    /* ignore unreadable .env */
-  }
-})();
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
@@ -55,10 +24,12 @@ export const PLATFORM: 'termux' | 'macos' | 'linux' = IS_TERMUX
     ? 'macos'
     : 'linux';
 
-export const HOST_ROLE =
-  process.env.HOST_ROLE || (IS_TERMUX ? 'termux' : IS_MACOS ? 'macos' : 'linux');
+const cfg = readConfigOptional();
 
-export const MCP_NAME = process.env.MCP_NAME || `omni-mcp-${HOST_ROLE}`;
+export const HOST_ROLE =
+  cfg?.role || (IS_TERMUX ? 'termux' : IS_MACOS ? 'macos' : 'linux');
+
+export const MCP_NAME = cfg?.name || `omni-mcp-${HOST_ROLE}`;
 export const HAS_DISPLAY = Boolean(
   IS_MACOS || process.env.DISPLAY || process.env.WAYLAND_DISPLAY,
 );

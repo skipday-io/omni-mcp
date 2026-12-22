@@ -9,17 +9,12 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "setup": "tsx scripts/setup.ts",
+    "configure": "tsx scripts/setup.ts",
     "start": "tsx src/server.ts",
-    "typecheck": "tsc --noEmit",
-    "pm2:termux": "pm2 startOrReload ecosystem.termux.config.cjs --update-env && pm2 save",
-    "pm2:desktop": "pm2 startOrReload ecosystem.desktop.config.cjs --update-env && pm2 save",
-    "pm2:macos": "pm2 startOrReload ecosystem.macos.config.cjs --update-env && pm2 save",
-    "pm2:vps": "pm2 startOrReload ecosystem.vps.config.cjs --update-env && pm2 save",
     "pm2:up": "pm2 startOrReload ecosystem.config.cjs --update-env && pm2 save",
-    "pm2:stop": "bash scripts/stop.sh",
-    "pm2:down": "bash scripts/stop.sh --delete",
-    "pm2:status": "pm2 status"
+    "stop": "bash scripts/stop.sh",
+    "down": "bash scripts/stop.sh --delete",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@clack/prompts": "1.9.0",

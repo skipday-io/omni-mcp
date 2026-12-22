@@ -1,0 +1,16 @@
+{
+  "name": "omni-mcp-macos",
+  "role": "macos",
+  "host": "127.0.0.1",
+  "port": 18084,
+  "publicUrl": "https://macos-mcp.example.com",
+  "tunnel": {
+    "enabled": true,
+    "mode": "ssh",
+    "vps": "mcp-tunnel@203.0.113.10",
+    "vpsPort": 22,
+    "remoteBind": "127.0.0.1:18084",
+    "localTarget": "127.0.0.1:18084",
+    "keyFile": "secrets/mcp_tunnel"
+  }
+}

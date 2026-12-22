@@ -1,15 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type http from 'node:http';
-import path from 'node:path';
-import { ROOT_DIR } from './env.ts';
-
-interface ShimConfig {
-  client_id: string;
-  password?: string;
-  password_hash?: string;
-  client_secret: string;
-}
+import { type AuthConfig, readAuth, STATE_FILE } from './config.ts';
 
 interface DynamicClient {
   static?: false;
@@ -82,9 +74,9 @@ export function hashPassword(password: string): string {
   return `scrypt$${salt}$${derived}`;
 }
 
-function verifyPassword(candidate: string, cfg: ShimConfig): boolean {
-  if (cfg.password_hash && cfg.password_hash.startsWith('scrypt$')) {
-    const parts = cfg.password_hash.split('$');
+function verifyPassword(candidate: string, cfg: AuthConfig): boolean {
+  if (cfg.passwordHash && cfg.passwordHash.startsWith('scrypt$')) {
+    const parts = cfg.passwordHash.split('$');
     if (parts.length !== 3) return false;
     const [, salt, storedHex] = parts;
     const derived = crypto.scryptSync(candidate, salt, 64);
@@ -453,34 +445,12 @@ export function createOAuthGateway(publicUrl: string, meta: OAuthGatewayMeta = {
     /* keep raw string */
   }
 
-  const cfgFile = path.join(ROOT_DIR, 'secrets', 'shim.json');
-  const stateFile = path.join(ROOT_DIR, 'secrets', 'state.json');
-  const tokenFile = path.join(ROOT_DIR, 'token');
-
-  let cfg: ShimConfig;
-  try {
-    cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8')) as ShimConfig;
-  } catch {
-    throw new Error('Cannot read secrets/shim.json (run `pnpm setup` to initialize)');
-  }
-  const hasValidPassword =
-    Boolean(cfg.password_hash && cfg.password_hash.startsWith('scrypt$')) ||
-    String(cfg.password || '').length >= 16;
-  if (!cfg.client_id || !hasValidPassword || String(cfg.client_secret || '').length < 32) {
-    throw new Error('secrets/shim.json needs client_id, password_hash (or 16+ char password), and client_secret (32+ chars)');
-  }
-
-  let staticToken = '';
-  try {
-    staticToken = fs.readFileSync(tokenFile, 'utf8').trim();
-  } catch {
-    throw new Error('Cannot read token file (run `pnpm setup` to initialize)');
-  }
-  if (staticToken.length < 16) throw new Error('token file too short');
+  const cfg = readAuth();
+  const staticToken = cfg.bearerToken;
 
   let state: ShimState = { clients: {}, access: {}, refresh: {} };
   try {
-    state = { ...state, ...(JSON.parse(fs.readFileSync(stateFile, 'utf8')) as Partial<ShimState>) };
+    state = { ...state, ...(JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) as Partial<ShimState>) };
   } catch {
     /* first run */
   }
@@ -505,9 +475,9 @@ export function createOAuthGateway(publicUrl: string, meta: OAuthGatewayMeta = {
   }
 
   function save(): void {
-    const tmp = stateFile + '.tmp';
+    const tmp = STATE_FILE + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(state), { mode: 0o600 });
-    fs.renameSync(tmp, stateFile);
+    fs.renameSync(tmp, STATE_FILE);
   }
 
   function prune(): void {
@@ -524,7 +494,7 @@ export function createOAuthGateway(publicUrl: string, meta: OAuthGatewayMeta = {
 
   function getClient(id: string | null | undefined): OAuthClient | null {
     if (!id) return null;
-    if (id === cfg.client_id) return { static: true, method: 'client_secret_post', name: 'Pre-registered client' };
+    if (id === cfg.clientId) return { static: true, method: 'client_secret_post', name: 'Pre-registered client' };
     return state.clients[id] || null;
   }
 
@@ -548,7 +518,7 @@ export function createOAuthGateway(publicUrl: string, meta: OAuthGatewayMeta = {
     }
     const c = getClient(id);
     if (!c || !id) return null;
-    if (c.static) return secret && safeEq(secret, cfg.client_secret) ? { id, c } : null;
+    if (c.static) return secret && safeEq(secret, cfg.clientSecret) ? { id, c } : null;
     if (c.method === 'none') return { id, c };
     return secret && c.secret_hash && safeEq(sha(secret), c.secret_hash) ? { id, c } : null;
   }
