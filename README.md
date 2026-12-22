@@ -1,8 +1,43 @@
-# Omni-MCP
+<p align="center">
+  <img width="100%" src="assets/banner.jpg" alt="Omni-MCP — Self-Hosted MCP Server with OAuth 2.1 & Reverse SSH" />
+</p>
 
-A self-hosted, zero-build **Model Context Protocol (MCP)** server with built-in **OAuth 2.1 + PKCE** authentication, designed to connect your personal devices—**VPS, macOS, Ubuntu/Linux desktops, and Android (Termux)**—to MCP-compatible AI assistants (Gemini, Claude, ChatGPT, and CLI clients) over HTTPS.
+<p align="center">
+  <a href="https://github.com/skipday-io/omni-mcp"><img title="Version" src="https://img.shields.io/badge/Version-v1.0.0-0EA5E9?style=for-the-badge" /></a>
+  <a href="LICENSE"><img title="License" src="https://img.shields.io/badge/License-MIT-1B7F4C?style=for-the-badge&logo=opensourceinitiative&logoColor=white" /></a>
+  <a href="#requirements--prerequisites"><img title="Node.js" src="https://img.shields.io/badge/Node.js-%3E%3D22.18-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" /></a>
+  <a href="#why-omni-mcp-exists"><img title="TypeScript" src="https://img.shields.io/badge/TypeScript-Native_(Zero--Build)-3178C6?style=for-the-badge&logo=typescript&logoColor=white" /></a>
+</p>
+<p align="center">
+  <a href="#authentication--security-model"><img title="Protocol" src="https://img.shields.io/badge/Protocol-MCP_%2B_OAuth_2.1_PKCE-F59E0B?style=for-the-badge&logo=letsencrypt&logoColor=white" /></a>
+  <a href="#architecture--unified-port-model"><img title="Transport" src="https://img.shields.io/badge/Transport-Reverse_SSH_Tunnel-161B22?style=for-the-badge&logo=openssh&logoColor=white" /></a>
+  <a href="#quick-start-zero-to-running"><img title="Process Manager" src="https://img.shields.io/badge/Daemon-PM2-2B037A?style=for-the-badge&logo=pm2&logoColor=white" /></a>
+  <a href="https://github.com/skipday-io"><img title="Author" src="https://img.shields.io/badge/Author-skipday--io-161B22?style=for-the-badge&logo=github&logoColor=white" /></a>
+</p>
 
-Runs directly on **Node.js ≥ 22.18** native TypeScript (`node src/server.ts`) with no build step, managed by **PM2**, and linked through a locked-down **reverse SSH tunnel** when a device sits behind NAT or a dynamic IP.
+<p align="center">
+  • <a href="#why-omni-mcp-exists">Overview</a>
+  • <a href="#architecture--unified-port-model">Architecture</a>
+  • <a href="#requirements--prerequisites">Prerequisites</a>
+  • <a href="#quick-start-zero-to-running">Setup</a>
+  • <a href="#authentication--security-model">Security</a>
+  • <a href="#available-tools-by-platform">Tools</a>
+  • <a href="#environment-variables">Config</a>
+  • <a href="#troubleshooting">Troubleshooting</a>
+  • <a href="LICENSE">License</a>
+  • <a href="https://github.com/skipday-io/omni-mcp/issues">Issues</a> •
+</p>
+
+> **Omni-MCP**: A self-hosted, zero-build **Model Context Protocol (MCP)** server with built-in **OAuth 2.1 + PKCE** authentication, designed to connect your personal devices—**VPS, macOS, Ubuntu/Linux desktops, and Android (Termux)**—to MCP-compatible AI assistants (Gemini, Claude, ChatGPT, and CLI clients) over HTTPS. Runs directly on **Node.js ≥ 22.18** native TypeScript (`node src/server.ts`) with no build step, managed by **PM2**, and linked through a locked-down **reverse SSH tunnel** when a device sits behind NAT or a dynamic IP.
+
+## Supported Node Platforms
+
+<p align="left">
+  <img src="https://img.shields.io/badge/VPS-Cloud_Linux-0EA5E9?style=for-the-badge&logo=linux&logoColor=white" alt="VPS Cloud Linux" />
+  <img src="https://img.shields.io/badge/macOS-Desktop_%2F_Apple_Silicon-161B22?style=for-the-badge&logo=apple&logoColor=white" alt="macOS" />
+  <img src="https://img.shields.io/badge/Ubuntu-Linux_Desktop-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Ubuntu Linux" />
+  <img src="https://img.shields.io/badge/Android-Termux-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android Termux" />
+</p>
 
 ---
 
