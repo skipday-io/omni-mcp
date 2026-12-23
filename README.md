@@ -382,6 +382,18 @@ To completely remove a node:
 
 ---
 
+## Glama MCP Server Listing
+
+<a href="https://glama.ai/mcp/servers/skipday-io/omni-mcp">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/skipday-io/omni-mcp/badges/card.svg" alt="Omni-MCP MCP server" />
+</a>
+
+View **Omni-MCP** on [Glama](https://glama.ai/mcp/servers/skipday-io/omni-mcp) to:
+- Browse the server's metadata and inspect its quality score
+- Test MCP interactions online using [MCP Inspector](https://glama.ai/mcp/inspector)
+
+---
+
 ## License
 
 [MIT](LICENSE)
