@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/skipday-io/omni-mcp"><img title="Version" src="https://img.shields.io/badge/Version-v1.0.0-0EA5E9?style=for-the-badge" /></a>
+  <a href="https://github.com/skipday-io/omni-mcp/releases"><img title="Release" src="https://img.shields.io/github/v/release/skipday-io/omni-mcp?style=for-the-badge&color=0EA5E9&label=Release" /></a>
   <a href="LICENSE"><img title="License" src="https://img.shields.io/badge/License-MIT-1B7F4C?style=for-the-badge&logo=opensourceinitiative&logoColor=white" /></a>
   <a href="#requirements--prerequisites"><img title="Node.js" src="https://img.shields.io/badge/Node.js-%3E%3D22.18-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" /></a>
   <a href="#why-omni-mcp-exists"><img title="TypeScript" src="https://img.shields.io/badge/TypeScript-Native_(Zero--Build)-3178C6?style=for-the-badge&logo=typescript&logoColor=white" /></a>
@@ -124,7 +124,7 @@ npm install -g pnpm pm2
 ### 2. Clone & Install Dependencies
 
 ```bash
-git clone https://github.com/<your-username>/omni-mcp.git
+git clone https://github.com/skipday-io/omni-mcp.git
 cd omni-mcp
 pnpm install
 ```
