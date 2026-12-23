@@ -8,6 +8,8 @@
   <a href="#requirements--prerequisites"><img title="Node.js" src="https://img.shields.io/badge/Node.js-%3E%3D22.18-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" /></a>
   <a href="#why-omni-mcp-exists"><img title="TypeScript" src="https://img.shields.io/badge/TypeScript-Native_(Zero--Build)-3178C6?style=for-the-badge&logo=typescript&logoColor=white" /></a>
 </p>
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-skipday-io-omni-mcp-28db1894/badge.svg)](https://www.tensorblock.co/mcp/servers/github-skipday-io-omni-mcp-28db1894)
+
 <p align="center">
   <a href="#authentication--security-model"><img title="Protocol" src="https://img.shields.io/badge/Protocol-MCP_%2B_OAuth_2.1_PKCE-F59E0B?style=for-the-badge&logo=letsencrypt&logoColor=white" /></a>
   <a href="#architecture--unified-port-model"><img title="Transport" src="https://img.shields.io/badge/Transport-Reverse_SSH_Tunnel-161B22?style=for-the-badge&logo=openssh&logoColor=white" /></a>
